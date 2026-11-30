@@ -1,0 +1,49 @@
+# cytoNavigator model presets template.
+#
+# Built-in presets (qwen3-32b, qwen3-30b-a3b, gpt-oss-20b, mistral-small3.2-24b) already
+# point at a local Ollama server and need no file. Use this file to add models or to
+# override a built-in. Copy it to ~/.cytonavigator/models.toml with
+#
+#     cytonavigator init-models
+#
+# or point CYTONAV_MODELS_FILE at any copy. Each preset needs `base_url` and `model`
+# for an OpenAI-compatible Chat Completions endpoint with tool calling. Optional keys:
+#   label        name shown in the setup form (defaults to the preset id)
+#   api_key_env  environment variable holding the API key (or type it in the form)
+# Select a preset in the form, or skip the form with CYTONAV_PRESET=<preset id>.
+# Model names and URLs change over time; check each provider's documentation.
+
+# ---- Hosted APIs (data leaves this machine) -------------------------------------
+
+[presets.deepseek-api]
+label = "DeepSeek V3 (API)"
+base_url = "https://api.deepseek.com"
+model = "deepseek-chat"
+api_key_env = "DEEPSEEK_API_KEY"
+
+[presets.qwen-api]
+label = "Qwen (Alibaba Model Studio API)"
+base_url = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+model = "qwen-plus"
+api_key_env = "DASHSCOPE_API_KEY"
+
+[presets.mistral-api]
+label = "Mistral Small (API)"
+base_url = "https://api.mistral.ai/v1"
+model = "mistral-small-latest"
+api_key_env = "MISTRAL_API_KEY"
+
+[presets.openrouter-qwen3-32b]
+label = "Qwen3 32B (OpenRouter)"
+base_url = "https://openrouter.ai/api/v1"
+model = "qwen/qwen3-32b"
+api_key_env = "OPENROUTER_API_KEY"
+
+# ---- Local servers other than Ollama ---------------------------------------------
+# Uncomment to serve a built-in model with vLLM instead, e.g.
+#   vllm serve Qwen/Qwen3-32B --enable-auto-tool-choice --tool-call-parser hermes \
+#       --max-model-len 32768
+#
+# [presets.qwen3-32b]
+# base_url = "http://localhost:8000/v1"
+# model = "Qwen/Qwen3-32B"

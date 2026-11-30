@@ -130,7 +130,13 @@ class AgentState(TypedDict):
     messages: Annotated[list[AnyMessage], add_messages]
 
 
-def build_agent(service: WorkspaceService, provider: str, model_name: str, api_key: str):
+def build_agent(
+    service: WorkspaceService,
+    provider: str,
+    model_name: str,
+    api_key: str | None,
+    base_url: str | None = None,
+):
     """Build one session-bound graph and its scientific tools."""
 
     @tool
@@ -226,6 +232,11 @@ def build_agent(service: WorkspaceService, provider: str, model_name: str, api_k
         model = ChatGoogleGenerativeAI(model=model_name, google_api_key=api_key, temperature=0)
     elif provider == "openai":
         model = ChatOpenAI(model=model_name, api_key=api_key, temperature=0)
+    elif provider == "openai_compatible":
+        # Local servers (Ollama, vLLM, llama.cpp) ignore the key but the client requires one.
+        model = ChatOpenAI(
+            model=model_name, base_url=base_url, api_key=api_key or "not-needed", temperature=0
+        )
     else:
         raise ValueError(f"Unknown model provider {provider!r}")
     model_with_tools = model.bind_tools(tools)

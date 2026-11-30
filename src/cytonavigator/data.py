@@ -14,6 +14,10 @@ import pandas as pd
 
 
 SUPPORTED_DATA = {".h5ad", ".csv", ".rds"}
+# Small bundled example: two IMMUcan colorectal cancer images (scripts/build_demo_data.py).
+DEMO_DIR = Path(__file__).parent / "demo"
+DEMO_DATASET = DEMO_DIR / "immucan_demo.h5ad"
+DEMO_LINEAGE = DEMO_DIR / "immucan_demo_lineage.csv"
 
 
 def _identifier(path: Path) -> str:

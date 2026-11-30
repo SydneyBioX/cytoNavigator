@@ -123,11 +123,69 @@ DEBUG=false chainlit run app.py --host 127.0.0.1 --port 8000
 Then open `http://localhost:8000` on your own computer. If port 8000 is already
 occupied, replace it with another port, such as 8001, in both commands.
 
+### Using open-weight models (no API key)
+
+cytoNavigator can use open-weight models that you download and serve yourself.
+Built-in presets assume an [Ollama](https://ollama.com) server on the same machine
+as cytoNavigator:
+
+| Preset | Ollama model | Approx. GPU memory |
+|---|---|---|
+| `qwen3-32b` | `qwen3:32b` | ~20 GB |
+| `qwen3-30b-a3b` | `qwen3:30b-a3b` | ~19 GB |
+| `gpt-oss-20b` | `gpt-oss:20b` | ~14 GB |
+| `mistral-small3.2-24b` | `mistral-small3.2:24b` | ~15 GB |
+
+```bash
+OLLAMA_CONTEXT_LENGTH=32768 ollama serve &   # the agent needs a long context
+ollama pull qwen3:32b
+```
+
+Then choose **Open-weight model (local server)** in the setup form and pick a preset,
+or skip the form with `CYTONAV_PRESET=qwen3-32b`. The model must support tool
+calling. If the server runs on another machine, `localhost` refers to the machine
+running cytoNavigator.
+
+To use another server (vLLM, llama.cpp, LM Studio) or another model, add or override
+presets in `~/.cytonavigator/models.toml` (or the file named by `CYTONAV_MODELS_FILE`).
+Any endpoint that speaks the OpenAI Chat Completions API with tool calling works:
+
+```toml
+[presets.qwen3-32b]                 # serve the same model with vLLM instead
+base_url = "http://localhost:8000/v1"
+model = "Qwen/Qwen3-32B"
+
+[presets.deepseek-api]              # a hosted OpenAI-compatible API
+label = "DeepSeek API"
+base_url = "https://api.deepseek.com"
+model = "deepseek-chat"
+api_key_env = "DEEPSEEK_API_KEY"
+```
+
+A ready-made template with hosted APIs (DeepSeek, Qwen, Mistral, OpenRouter) ships
+with the package at `src/cytonavigator/models.toml`. Copy it to
+`~/.cytonavigator/models.toml` and edit it:
+
+```bash
+cytonavigator init-models
+```
+
+### Demo data
+
+The package includes a small demo: two colorectal cancer IMC images
+(7,204 cells × 40 markers, with spatial coordinates) from the public IMMUcan
+example dataset, plus its lineage table. After the model is configured, press
+**Load demo data** under the welcome message, then ask, for example, *Describe this
+dataset* and *Run soft gating followed by Random Forest*. The `published_cell_type`
+column holds the published annotation for comparison. The files are in
+`src/cytonavigator/demo/` and are rebuilt with `scripts/build_demo_data.py`.
+
 ### First example
 
 Open the displayed local URL, choose Google Gemini or OpenAI, enter the exact
-model name and API key, then upload a dataset. The API key stays in Chainlit
-session memory and is not written to the repository or chat messages.
+model name and API key, then upload a dataset or press **Load demo data**. The API
+key stays in Chainlit session memory and is not written to the repository or chat
+messages.
 
 You can upload one of the existing pairs, for example:
 

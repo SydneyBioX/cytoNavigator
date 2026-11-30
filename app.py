@@ -20,7 +20,9 @@ import pandas as pd
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from cytonavigator.agent import build_agent
+from cytonavigator.data import DEMO_DATASET, DEMO_LINEAGE
 from cytonavigator.models import SessionWorkspace
+from cytonavigator.presets import load_presets, preset_settings
 from cytonavigator.services import WorkspaceService, requested_tree_cell_type
 from cytonavigator.visualization import spatial_payload
 
@@ -192,6 +194,10 @@ def _text(content) -> str:
 
 
 async def _configure_model() -> dict | None:
+    presets = load_presets()
+    env_preset = os.environ.get("CYTONAV_PRESET", "")
+    if env_preset:
+        return preset_settings(presets, env_preset)
     env_openai = os.environ.get("OPENAI_API_KEY", "")
     env_google = os.environ.get("GOOGLE_API_KEY", "")
     if env_google or env_openai:
@@ -204,11 +210,29 @@ async def _configure_model() -> dict | None:
         element=cl.CustomElement(
             name="ModelSetup",
             display="inline",
-            props={"provider": "google", "model": "gemini-2.5-flash"},
+            props={
+                "provider": "google",
+                "model": "gemini-2.5-flash",
+                "presets": [
+                    {
+                        "id": name,
+                        "label": entry["label"],
+                        "model": entry["model"],
+                        # Local servers need no key; hosted presets ask only if unset.
+                        "needs_key": bool(
+                            entry.get("api_key_env")
+                            and not os.environ.get(entry["api_key_env"])
+                        ),
+                    }
+                    for name, entry in presets.items()
+                ],
+            },
         ),
         timeout=600,
     ).send()
     if response and response.get("submitted"):
+        if response["provider"] == "local":
+            return preset_settings(presets, response["preset"], response.get("api_key"))
         return {
             "provider": response["provider"],
             "model": response["model"],
@@ -230,7 +254,9 @@ async def on_chat_start():
     if settings is None:
         await cl.Message(content="Model configuration was cancelled. Restart the chat to try again.").send()
         return
-    graph = build_agent(service, settings["provider"], settings["model"], settings["api_key"])
+    graph = build_agent(
+        service, settings["provider"], settings["model"], settings["api_key"], settings.get("base_url")
+    )
     cl.user_session.set("graph", graph)
     # Never retain the key in a second settings object.
     cl.user_session.set("model_label", f"{settings['provider']}/{settings['model']}")
@@ -249,7 +275,32 @@ async def on_chat_start():
             "Plans may combine gating with weighted kNN, Random Forest, hierarchical kNN, "
             "a neural network, or hierarchical kNN followed by RF rescue. Every plan shows "
             "its ordered stages before approval. Spatial datasets can optionally add "
-            "cytoGater uncertainty as the final stage."
+            "cytoGater uncertainty as the final stage.\n\n"
+            "No data at hand? Press **Load demo data** to try a small IMMUcan example."
+        ),
+        actions=[cl.Action(name="load_demo", label="Load demo data", payload={})],
+    ).send()
+
+
+@cl.action_callback("load_demo")
+async def load_demo(action: cl.Action):
+    await action.remove()
+    try:
+        ingestion = await _ingest_files(
+            [(str(DEMO_DATASET), DEMO_DATASET.name)], [(str(DEMO_LINEAGE), DEMO_LINEAGE.name)]
+        )
+    except Exception as exc:
+        await cl.Message(content=f"Demo data could not be loaded: {exc}").send()
+        return
+    # The agent learns about the demo with the user's next message.
+    cl.user_session.set("pending_input_status", ingestion)
+    await _announce_ingestion(ingestion)
+    await cl.Message(
+        content=(
+            "Demo loaded: two colorectal cancer IMC images from the public IMMUcan example, "
+            "with its lineage table. The `published_cell_type` column holds the published "
+            "annotation, useful for comparing results.\n\n"
+            "Try: *Describe this dataset*, then *Run soft gating followed by Random Forest*."
         )
     ).send()
 
@@ -263,8 +314,6 @@ def _is_lineage_csv(path: str) -> bool:
 
 
 async def _ingest_elements(elements) -> list[str]:
-    service: WorkspaceService = cl.user_session.get("service")
-    summaries: list[str] = []
     data_files: list[tuple[str, str]] = []
     lineage_files: list[tuple[str, str]] = []
     for element in elements or []:
@@ -276,6 +325,14 @@ async def _ingest_elements(elements) -> list[str]:
             lineage_files.append((path, original_name))
         else:
             data_files.append((path, original_name))
+    return await _ingest_files(data_files, lineage_files)
+
+
+async def _ingest_files(
+    data_files: list[tuple[str, str]], lineage_files: list[tuple[str, str]]
+) -> list[str]:
+    service: WorkspaceService = cl.user_session.get("service")
+    summaries: list[str] = []
     for path, original_name in data_files:
         summary = await asyncio.to_thread(
             service.ingest_dataset, path, original_name
@@ -297,6 +354,19 @@ async def _ingest_elements(elements) -> list[str]:
     return summaries
 
 
+async def _announce_ingestion(ingestion: list[str]) -> None:
+    await cl.Message(content="\n\n".join(ingestion)).send()
+    service: WorkspaceService = cl.user_session.get("service")
+    dataset = service.workspace.dataset
+    if dataset is not None:
+        payload = spatial_payload(dataset.adata, title=f"Input · {dataset.name}")
+        if payload is not None:
+            await _show_spatial_panel(
+                payload,
+                "### Spatial viewer\nInput coordinates are shown before annotation.",
+            )
+
+
 @cl.on_message
 async def on_message(message: cl.Message):
     graph = cl.user_session.get("graph")
@@ -314,21 +384,14 @@ async def on_message(message: cl.Message):
         await cl.Message(content=f"Input could not be loaded: {exc}").send()
         return
     if ingestion:
-        await cl.Message(content="\n\n".join(ingestion)).send()
-        service: WorkspaceService = cl.user_session.get("service")
-        dataset = service.workspace.dataset
-        if dataset is not None:
-            payload = spatial_payload(dataset.adata, title=f"Input · {dataset.name}")
-            if payload is not None:
-                await _show_spatial_panel(
-                    payload,
-                    "### Spatial viewer\nInput coordinates are shown before annotation.",
-                )
+        await _announce_ingestion(ingestion)
 
+    input_status = (cl.user_session.get("pending_input_status") or []) + ingestion
+    cl.user_session.set("pending_input_status", [])
     history = cl.user_session.get("messages", [])
     context = message.content
-    if ingestion:
-        context += "\n\nNew input status:\n" + "\n".join(ingestion)
+    if input_status:
+        context += "\n\nNew input status:\n" + "\n".join(input_status)
     history.append(HumanMessage(content=context))
     service: WorkspaceService = cl.user_session.get("service")
     lineage_before = service.workspace.lineage_revision

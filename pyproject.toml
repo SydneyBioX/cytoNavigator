@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cytonavigator"
-version = "0.1.0"
+version = "0.2.0"
 description = "A local-first LLM agent for cytoGater cell annotation workflows."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -22,6 +22,7 @@ dependencies = [
   "matplotlib>=3.7",
   "pydantic>=2.0",
   "cytogater>=0.1",
+  "tomli>=2; python_version < '3.11'",
 ]
 
 [project.optional-dependencies]
@@ -39,6 +40,9 @@ Issues = "https://github.com/SydneyBioX/cytoNavigator/issues"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+cytonavigator = ["demo/*.h5ad", "demo/*.csv", "models.toml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
