@@ -4,6 +4,10 @@ cytoNavigator is a local-first, LLM-supported Chainlit agent for building,
 reviewing, and executing cell-annotation workflows with the Python `cytogater`
 package.
 
+
+https://github.com/user-attachments/assets/91a58226-6f2c-49e2-a844-13d21227dc9c
+
+
 ## cytoGateR ecosystem
 
 - [`cytoGateR`](https://github.com/SydneyBioX/cytoGateR) — the original R
